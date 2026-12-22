@@ -6,13 +6,12 @@
 :root {
   color-scheme: dark;
   --night: #13110e; /* the room */
-  --lip-edge: #3d362d; /* the lit front edge of a shelf */
-  --lip-face: #221e19;
+  --lip-edge: #4a4136; /* the lit front edge of a shelf */
+  --lip-face: #26211b;
   --ink: #ede6da; /* warm paper */
   --ink-2: #b8ae9f;
   --faint: #8e8577;
   --hair: rgba(237, 230, 218, 0.11);
-  --lamp: rgba(255, 213, 158, 0.075);
   --alert: #e8a48b;
 
   --serif: 'Spectral', 'Iowan Old Style', Georgia, serif;
@@ -64,6 +63,7 @@ body {
   min-height: 100vh;
   color: var(--ink);
   font-family: var(--serif);
+  overflow-x: clip; /* a lamp's glow near the edge never widens the page */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -128,6 +128,136 @@ html.is-detail .cabinet {
   font-variant-numeric: tabular-nums;
 }
 
+/* Once the page has scrolled, things pass up into the dark behind the label. */
+.topshade {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: calc(96px + env(safe-area-inset-top));
+  background:
+    radial-gradient(260px 70px at calc(max(0px, (100% - 1480px) / 2) + 60px) 32px, rgba(19, 17, 14, 0.85) 40%, transparent),
+    linear-gradient(to bottom, rgba(19, 17, 14, 0.94), rgba(19, 17, 14, 0.8) 35%, rgba(19, 17, 14, 0.36) 68%, transparent);
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+  pointer-events: none;
+}
+.is-scrolled .topshade {
+  opacity: 1;
+}
+.is-finding .topshade {
+  height: calc(140px + env(safe-area-inset-top));
+}
+
+/* ---------- finding a thing, or a case ---------- */
+
+.finder {
+  position: fixed;
+  z-index: 6;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(max(0px, (100% - 1480px) / 2) + var(--side-l) - 16px); /* over the labels, as wide as the window gets */
+  width: min(264px, 100vw - 2 * (var(--side-l) - 16px));
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  background: #1b1814;
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+  animation: finder-in 0.18s var(--ease);
+}
+.finder[hidden] {
+  display: none;
+}
+@keyframes finder-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.finder-line {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 15px;
+}
+.finder-input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--ink);
+  font: 400 17px/1 var(--serif); /* 16px or more, or iOS zooms the page in on it */
+}
+.finder-input::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+.finder-count {
+  padding: 0 4px 0 10px;
+  font: 400 11px/1 var(--mono);
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.finder-clear {
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--faint);
+  font: 400 17px/1 var(--mono);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.finder-clear:hover {
+  color: var(--ink);
+}
+.finder-cases {
+  margin: 0;
+  padding: 5px;
+  border-top: 1px solid var(--hair);
+  list-style: none;
+}
+.finder-cases[hidden] {
+  display: none;
+}
+.finder-case {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font: 400 11px/1 var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+.finder-case .case-count {
+  letter-spacing: 0.1em;
+  color: var(--faint);
+}
+.finder-case[aria-current] {
+  color: var(--ink);
+}
+.finder-case:hover,
+.finder-case:focus-visible {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.055);
+}
+.finder :focus-visible {
+  outline-offset: -2px;
+}
+.finder .finder-input:focus-visible {
+  outline: none; /* the caret says it */
+}
 /* ---------- the cabinet ---------- */
 
 .cabinet {
@@ -137,6 +267,10 @@ html.is-detail .cabinet {
   padding: calc(92px + env(safe-area-inset-top)) var(--side-r) 72px var(--side-l);
   outline: none;
 }
+/* Until the shelf is laid out, it holds its place, so the credit doesn't flash at the top and jump. */
+.cabinet[aria-busy='true'] {
+  min-height: 100vh;
+}
 .cabinet-note {
   color: var(--ink-2);
 }
@@ -144,50 +278,135 @@ html.is-detail .cabinet {
 .case + .case {
   margin-top: 64px;
 }
+/* The label stays at the top of the window while its case goes by, so you know where you are. */
 .case-label {
+  position: sticky;
+  top: calc(26px + env(safe-area-inset-top));
+  z-index: 4;
+  width: fit-content;
   margin: 0 0 6px;
   font: 400 11px/1 var(--mono);
+}
+.is-finding .case-label {
+  top: calc(78px + env(safe-area-inset-top));
+}
+/* It opens the way around (wayfinder.ts). */
+.case-open {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  font: inherit;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--faint);
+  cursor: pointer;
+  transition: color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A thumb-sized target around a small line, without moving it. */
+.case-open::before {
+  content: '';
+  position: absolute;
+  inset: -17px -18px -17px -16px;
+}
+.case-open::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 0.8em;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-3px) rotate(45deg);
+  opacity: 0.8;
+}
+.is-scrolled .case-open {
+  color: var(--ink-2);
+}
+.case-open:hover,
+.is-scrolled .case-open:hover,
+.case-open[aria-expanded='true'] {
+  color: var(--ink);
 }
 .case-count {
-  margin-left: 0.9em;
-  color: var(--faint);
+  margin-left: 0.1em; /* and the space before it */
   font-variant-numeric: tabular-nums;
 }
 
 /*
  * One shelf: a pool of light on the back wall behind the things, brightest where they stand and
- * fading out on every side (no box edges), then the lip they stand on, then their tags.
+ * fading out on every side (no box edges), then the lip they stand on, then their tags. The pool
+ * and its gleam on the lip lean toward the thing being looked at (lean() in shelf.ts).
  */
 .tier {
   position: relative;
   padding-bottom: 30px;
 }
-.tier::before {
-  content: '';
+.tier-lamp {
   position: absolute;
-  inset: calc(var(--stage) * -0.2) calc(var(--gutter) * -0.5) auto;
-  height: calc(var(--stage) * 1.2);
-  background:
-    radial-gradient(46% 70% at 50% 100%, var(--lamp), transparent),
-    radial-gradient(75% 40% at 50% 100%, rgba(255, 228, 190, 0.035), transparent);
+  inset: calc(var(--stage) * -0.3) calc(var(--gutter) * -0.5) auto;
+  height: calc(var(--stage) * 1.3);
+  overflow: hidden; /* the light stops at the shelf */
+  background: radial-gradient(50% 78% at 50% 100%, rgba(255, 226, 186, 0.05), rgba(255, 226, 186, 0.018) 55%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
   pointer-events: none;
 }
-.tier::after {
-  content: '';
+.lamp-pool {
+  position: absolute;
+  inset: 0 18%;
+  /* Stops along a smooth falloff, so neither its middle nor its rim shows as a shape. */
+  background: radial-gradient(50% 94% at 50% 100%, rgba(255, 213, 158, 0.14), rgba(255, 213, 158, 0.112) 18%, rgba(255, 213, 158, 0.068) 38%, rgba(255, 213, 158, 0.033) 58%, rgba(255, 213, 158, 0.011) 78%, transparent);
+  opacity: 0.72;
+  transition: transform 0.9s var(--ease), opacity 0.6s var(--ease);
+}
+.is-leaning .lamp-pool {
+  opacity: 1;
+}
+/* The shelf's front edge: a lit line where the lamp catches it, then its face falling into shade. */
+.lip {
   position: absolute;
   top: var(--stage);
   left: calc(var(--gutter) * -0.5);
   right: calc(var(--gutter) * -0.5);
-  height: 10px;
-  background: linear-gradient(to bottom, var(--lip-edge) 0 1px, var(--lip-face) 1px, #1a1713);
-  box-shadow: 0 14px 26px -8px rgba(0, 0, 0, 0.7);
+  height: 12px;
+  overflow: hidden;
+  background: linear-gradient(to bottom, var(--lip-edge) 0 1px, var(--lip-face) 1px, #181511);
   /* The shelf's ends fall off into the dark rather than stopping at a hard corner. */
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
   pointer-events: none;
+}
+.lip-gleam {
+  position: absolute;
+  inset: 0 12%;
+  background:
+    linear-gradient(to right, transparent, rgba(255, 220, 172, 0.5), transparent) top / 100% 1px no-repeat,
+    radial-gradient(50% 100% at 50% 0, rgba(255, 213, 158, 0.13), transparent);
+  opacity: 0.75;
+  transition: transform 0.9s var(--ease), opacity 0.6s var(--ease);
+}
+.is-leaning .lip-gleam {
+  opacity: 1;
+}
+/* Walking down the shelves, each lamp comes up as its shelf nears the middle of the window. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .cabinet .tier-lamp {
+      animation: lamp-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 34%;
+    }
+  }
+}
+@keyframes lamp-up {
+  from {
+    opacity: 0.1;
+  }
 }
 .tier + .tier {
   margin-top: 26px;
@@ -207,6 +426,8 @@ html.is-detail .cabinet {
   flex: none;
 }
 .thing-link {
+  /* Walked to with the keys, a thing stops clear of the label and the shade at the top. */
+  scroll-margin: calc(64px + env(safe-area-inset-top)) 0 24px;
   display: flex;
   flex-direction: column;
   color: inherit;
@@ -250,6 +471,57 @@ html.is-detail .cabinet {
 .thing-stage.is-loaded .thing-pic img {
   opacity: 1;
 }
+/* The light a lamp or a screen gives off: on the wall behind everything on its shelf... */
+.thing-glow {
+  z-index: -1;
+  opacity: 0.85;
+  transition: opacity 0.6s var(--ease), transform 0.45s var(--ease);
+}
+.glow {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    closest-side,
+    var(--glow),
+    color-mix(in srgb, var(--glow) 72%, transparent) 14%,
+    color-mix(in srgb, var(--glow) 42%, transparent) 30%,
+    color-mix(in srgb, var(--glow) 20%, transparent) 48%,
+    color-mix(in srgb, var(--glow) 7%, transparent) 68%,
+    color-mix(in srgb, var(--glow) 1.5%, transparent) 86%,
+    transparent
+  );
+}
+/* ...and in the shade itself, cut to the picture's silhouette. */
+.thing-shade,
+.stage-shade {
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.thing-shade {
+  transition: opacity 0.6s var(--ease), transform 0.45s var(--ease);
+}
+.thing-shade.is-lit {
+  opacity: 0.85;
+}
+.stage-shade {
+  transition: opacity 0.6s var(--ease);
+}
+.stage-shade.is-lit {
+  opacity: 0.85;
+}
+/* Only the picture itself flies, so a lamp is off in the air and comes on as it lands. */
+.is-flying :is(.stage-shade, .thing-shade).is-lit {
+  opacity: 0;
+  transition: none;
+}
+.thing-link:is(:hover, :focus-visible) :is(.thing-glow, .thing-shade.is-lit) {
+  opacity: 1;
+}
+.thing-stage:not(.is-loaded) .thing-glow {
+  opacity: 0;
+}
 .thing-pic.is-photo img {
   outline: 1px solid rgba(255, 255, 255, 0.05);
   outline-offset: -1px;
@@ -292,13 +564,12 @@ html.is-detail .cabinet {
   font: 400 9.5px/1.2 var(--mono);
   letter-spacing: 0.08em;
   color: var(--faint);
-  opacity: 0.8;
 }
 .tag-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
   font: 400 14.5px/1.3 var(--serif);
   color: var(--ink-2);
@@ -413,6 +684,7 @@ html.is-detail .credit {
 }
 .sheet {
   min-height: 100%;
+  overflow-x: clip;
 }
 
 .sheet-bar {
@@ -486,22 +758,48 @@ html.is-detail .credit {
 .visual {
   position: sticky;
   top: 72px;
+  container-type: inline-size;
 }
 .stage {
+  --stage: 88%; /* where its shelf is, from the top */
   position: relative;
-  display: grid;
-  place-items: center;
-  height: min(74vh, 780px);
+  height: min(74vh, 780px, 112cqw); /* no taller than its column is wide, or wide things sit under a void */
   margin: 0;
-  background: radial-gradient(60% 56% at 50% 40%, rgba(255, 213, 158, 0.08), rgba(255, 213, 158, 0.025) 55%, transparent 78%);
+}
+.stage .tier-lamp {
+  inset: 0 0 auto;
+  height: var(--stage);
+}
+.stage .lamp-pool {
+  inset: 0;
+  opacity: 1;
+}
+.stage .lip {
+  left: 0;
+  right: 0;
+}
+.stage .lip,
+.stage .tier-lamp {
+  transition: opacity 0.35s var(--ease);
+}
+.stage.is-print .lip {
+  opacity: 0;
+}
+.stage.is-print .tier-lamp {
+  opacity: 0.5;
 }
 /* Sized by the stage, not by the image, so tall things are contained like wide ones. */
-.stage-pic {
+.stage-pic,
+.stage-light {
   position: absolute;
-  inset: 4%;
+  inset: 3% 4% calc(100% - var(--stage));
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
+}
+.stage.is-print .stage-pic {
+  inset: 4%;
+  align-items: center;
 }
 .stage-pic img {
   display: block;
@@ -510,6 +808,29 @@ html.is-detail .credit {
   width: auto;
   height: auto;
   animation: appear 0.5s var(--ease) both;
+}
+/* Let down by its own padding, so the object's foot is on the shelf line. */
+.stage-pic img,
+.stage-pic .stand-in,
+.stage-light > * {
+  translate: 0 calc(var(--drop, 0) * 100%);
+}
+/* A lamp's light, drawn in the picture's own box (contained in the stage as the picture is). */
+.stage-light {
+  container-type: size;
+  pointer-events: none;
+}
+.stage-light > * {
+  position: relative;
+  flex: none;
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
+.stage-glow {
+  animation: appear 0.5s var(--ease) both;
+}
+.stage.is-zoomed .stage-light {
+  visibility: hidden;
 }
 /* An app icon up close: about the size it would be held at, not stretched to the stage. */
 .stage-pic.is-icon img {
@@ -981,8 +1302,24 @@ html.is-stepping::view-transition-new(root) {
   :root {
     --gutter: 16px;
   }
-  .mark {
+  .mark,
+  .case-label {
     top: calc(22px + env(safe-area-inset-top));
+  }
+  .finder {
+    top: calc(8px + env(safe-area-inset-top));
+    left: calc(var(--side-l) - 8px);
+    width: min(300px, 100vw - 2 * (var(--side-l) - 8px));
+  }
+  .finder-line {
+    padding-left: 9px;
+  }
+  .finder-case {
+    min-height: 46px;
+    padding: 0 4px;
+  }
+  .topshade {
+    height: calc(80px + env(safe-area-inset-top));
   }
   .cabinet {
     padding-top: calc(66px + env(safe-area-inset-top));
@@ -1045,6 +1382,7 @@ html.is-stepping::view-transition-new(root) {
     position: static;
   }
   .stage {
+    --stage: calc(100% - 16px);
     width: 100%;
     height: auto;
     aspect-ratio: var(--ar, 1);

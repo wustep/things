@@ -1,0 +1,16 @@
+{
+  "_note": "Things that give off light, and where. `at` is the middle of the light and `size` its width and height, both as fractions of the object's own box (left/top = 0); `reach` is how far the glow spreads, as a multiple of `size`. `strength` is the glow's opacity on the wall behind; `shade` (0 to 1) also warms the lit part of the picture itself, for a lamp photographed switched off.",
+  "dwr-c60bfcc5": [{ "at": [0.5, 0.13], "size": [1, 0.26], "reach": 5.5, "color": "#ffc98c", "strength": 0.34, "shade": 0.62 }],
+  "ikea-58ff40a7": [{ "at": [0.46, 0.23], "size": [0.92, 0.42], "reach": 3.3, "color": "#ffc080", "strength": 0.36, "shade": 0.62 }],
+  "gantri-fd87e95c": [{ "at": [0.5, 0.38], "size": [1, 1], "reach": 2.3, "color": "#ffcf98", "strength": 0.32, "shade": 0.55 }],
+  "philips-hue-9e653c7b": [
+    { "at": [0.65, 0.16], "size": [0.68, 0.32], "reach": 4, "color": "#ff7fd6", "strength": 0.3 },
+    { "at": [0.22, 0.24], "size": [0.44, 0.26], "reach": 4, "color": "#ff7fd6", "strength": 0.16 }
+  ],
+  "apple-47da18d0": [
+    { "at": [0.22, 0.5], "size": [0.6, 1], "reach": 1.9, "color": "#4a7dff", "strength": 0.26 },
+    { "at": [0.8, 0.45], "size": [0.6, 1], "reach": 1.9, "color": "#d957ff", "strength": 0.24 },
+    { "at": [0.5, 0.75], "size": [0.8, 0.8], "reach": 1.8, "color": "#ff7a4d", "strength": 0.14 }
+  ],
+  "amazon-534aae5e": [{ "at": [0.4, 0.32], "size": [0.62, 0.4], "reach": 3.2, "color": "#b9dcff", "strength": 0.13 }]
+}

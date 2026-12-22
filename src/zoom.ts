@@ -84,9 +84,11 @@ export class Loupe {
     const pic = img?.parentElement;
     if (!img || !pic) return;
     const box = pic.getBoundingClientRect();
+    // How far the picture is let down so the object's foot meets the shelf (style.css, .stage-pic img).
+    const drop = (parseFloat(getComputedStyle(pic).getPropertyValue('--drop')) || 0) * img.offsetHeight;
     [this.x, this.y] = aimFrom(clientX, clientY, {
       left: box.left + img.offsetLeft,
-      top: box.top + img.offsetTop,
+      top: box.top + img.offsetTop + drop,
       width: img.offsetWidth,
       height: img.offsetHeight,
     });

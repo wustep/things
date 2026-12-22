@@ -7,11 +7,16 @@
     <meta name="theme-color" content="#13110e" />
     <meta name="description" content="Things: a shelf of my favorite things." />
     <title>Things</title>
+    <link rel="preload" href="/node_modules/@fontsource/spectral/files/spectral-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
     <a class="skip" href="#shelf">Skip to the shelf</a>
     <header class="masthead"><h1 class="mark" id="mark"><a href="/" data-home>Things</a><span id="count" class="mark-count"></span></h1></header>
+
+    <div class="topshade" aria-hidden="true"></div>
+    <div id="finder" class="finder" hidden></div>
 
     <main id="shelf" class="cabinet" tabindex="-1" aria-label="The shelf" aria-busy="true">
       <noscript><p class="cabinet-note">Things needs JavaScript to lay out the shelf.</p></noscript>

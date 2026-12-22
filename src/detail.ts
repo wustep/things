@@ -9,6 +9,7 @@ import type { Item } from '../shared/types.ts';
 import { describedBy, plans, shopText, titleWithoutBrand, wholeDollars } from '../shared/text.ts';
 import { isSoftware } from './sections.ts';
 import { renderMarkdown } from './markdown.ts';
+import { glow, lightsFor, shade } from './light.ts';
 import { galleryFor, heroFor, picture, type MediaImage } from './media.ts';
 import { el } from './shelf.ts';
 import { commentaryWritable, saveCommentary } from './commentary-client.ts';
@@ -188,7 +189,15 @@ export class Detail {
     // floating in a tall empty box; it stays put while the gallery photos are flipped through.
     const hero = heroFor(item);
     stage.style.setProperty('--ar', `${hero.width} / ${hero.height}`);
-    stage.append(this.stagePicture());
+    // The thing stands on the same lit shelf it was picked from.
+    const lamp = el('div', 'tier-lamp');
+    lamp.append(el('span', 'lamp-pool'));
+    const lip = el('div', 'lip');
+    lip.append(el('span', 'lip-gleam'));
+    const view = el('div', 'stage-view');
+    view.append(...this.stagePicture());
+    stage.append(lamp, lip, view);
+    stage.classList.toggle('is-print', this.frames[this.frameIndex].kind === 'photo');
     this.loupe = new Loupe(stage);
     if (canZoom.matches) stage.title = 'Click or press Z for a closer look';
     visual.append(stage);
@@ -337,7 +346,8 @@ export class Detail {
     out.onfinish = step;
   }
 
-  private stagePicture(): HTMLPictureElement {
+  /** The big picture, with the light it gives off behind and over it when it's a lamp. */
+  private stagePicture(): HTMLElement[] {
     const f = this.frames[this.frameIndex];
     const name = titleWithoutBrand(this.item!.title, this.item!.brand);
     const pic = picture(f.img, {
@@ -348,17 +358,32 @@ export class Detail {
     pic.className = `stage-pic is-${f.kind === 'hero' ? (f.img as ReturnType<typeof heroFor>).mode : 'photo'}`;
     // An app's icon stays icon-sized up close; blown up to fill the stage it reads as a poster.
     if (f.kind === 'hero' && isSoftware(this.item!)) pic.classList.add('is-icon');
-    if (f.kind === 'hero') pic.style.setProperty('--tone', (f.img as ReturnType<typeof heroFor>).tone);
     const img = pic.querySelector('img')!;
     img.addEventListener('error', () => pic.classList.add('is-missing'), { once: true });
-    return pic;
+    if (f.kind !== 'hero') return [pic];
+    // The object's foot is on the shelf line, not the picture's padded edge (see Placed.drop on the shelf).
+    const { subject, width, height } = f.img as ReturnType<typeof heroFor>;
+    pic.style.setProperty('--drop', String(+(1 - subject[1] - subject[3]).toFixed(4)));
+    const lights = lightsFor(this.item!);
+    if (!lights.length) return [pic];
+    const layer = (inner: HTMLElement | null) => {
+      if (!inner) return [];
+      const box = el('div', 'stage-light');
+      box.style.setProperty('--ratio', String(width / height));
+      box.style.setProperty('--drop', pic.style.getPropertyValue('--drop'));
+      box.append(inner);
+      return [box];
+    };
+    return [...layer(glow(lights, subject, 'stage-glow')), pic, ...layer(shade(lights, subject, img, 'stage-shade'))];
   }
 
   private showFrame(i: number) {
     if (i === this.frameIndex) return;
     this.frameIndex = i;
     this.loupe?.set(false);
-    this.root.querySelector('.stage')?.replaceChildren(this.stagePicture());
+    this.root.querySelector('.stage-view')?.replaceChildren(...this.stagePicture());
+    // A shop photo is a print on the wall, so the shelf under it steps back.
+    this.root.querySelector('.stage')?.classList.toggle('is-print', this.frames[i].kind === 'photo');
     this.root.querySelectorAll('.thumb').forEach((t, j) => t.setAttribute('aria-pressed', String(j === i)));
   }
 

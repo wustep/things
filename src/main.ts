@@ -9,9 +9,16 @@ import { groupItems, isSoftware } from './sections.ts';
 import { currentKey, homePath, itemPath, resolveKey, slugsFor } from './route.ts';
 import { Shelf } from './shelf.ts';
 import { decoded, standIn } from './glide.ts';
+import { cutShade } from './light.ts';
+import { findThings } from './find.ts';
+import { Wayfinder } from './wayfinder.ts';
 
 let items: Item[] = initialItems;
 let slugs = slugsFor(items);
+/** What's typed to find a thing; '' when the whole shelf stands. */
+let query = '';
+/** Where the page was when finding started, to go back to after. */
+let scrollBefore = 0;
 /** Things in the order the shelf shows them (case by case), which is the order ← and → walk. */
 let walk: Item[] = shelfOrder(items);
 /** Set when the detail view was opened from the shelf, so closing can just go back in history. */
@@ -20,6 +27,7 @@ let openedFromShelf = false;
 const shelfEl = document.getElementById('shelf') as HTMLElement;
 const detailEl = document.getElementById('detail') as HTMLElement;
 const countEl = document.getElementById('count') as HTMLElement;
+const finderEl = document.getElementById('finder') as HTMLElement;
 const creditEl = document.getElementById('credit') as HTMLElement;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -32,6 +40,7 @@ const shelf = new Shelf(shelfEl, {
   intent(item) {
     if (!saveData()) detail.prefetchOne(item);
   },
+  label: (button) => wayfinder.toggle(button),
 });
 
 const detail = new Detail(detailEl, {
@@ -48,19 +57,52 @@ const detail = new Detail(detailEl, {
   },
 });
 
+const wayfinder = new Wayfinder(finderEl, {
+  cases: () => shelf.cases(),
+  current: () => {
+    // The last case whose top has reached the upper part of the window.
+    const at = shelf.cases().filter((c) => c.section.getBoundingClientRect().top < window.innerHeight * 0.3);
+    return at.at(-1)?.id ?? shelf.cases()[0]?.id ?? null;
+  },
+  jump(id) {
+    const section = shelf.cases().find((c) => c.id === id)?.section;
+    if (!section) return;
+    shelf.focusFirst(section);
+    // The label lands where it sticks (style.css, .case-label), so it doesn't move once it's there.
+    const label = section.querySelector('.case-label')!;
+    const y = window.scrollY + section.getBoundingClientRect().top - parseFloat(getComputedStyle(label).top);
+    window.scrollTo({ top: y, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+  },
+  find(next) {
+    if (!query && next) scrollBefore = window.scrollY;
+    const back = !!query && !next;
+    query = next;
+    document.documentElement.classList.toggle('is-finding', !!query);
+    stock({ slide: true });
+    window.scrollTo(0, back ? scrollBefore : 0);
+    return walk.length;
+  },
+  openFirst: () => shelfEl.querySelector<HTMLAnchorElement>('a.thing-link')?.click(),
+  toShelf: () => shelf.focusFirst(),
+  ready: () => !detail.isOpen && !opening,
+});
+
 document.addEventListener('click', (e) => {
   const home = (e.target as HTMLElement).closest('a[data-home]');
-  if (home && detail.isOpen && e.button === 0 && !e.metaKey && !e.ctrlKey) {
-    e.preventDefault();
-    closeDetail();
-  }
+  if (!home || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  // Already home: up to the top of the shelf rather than loading the page again.
+  e.preventDefault();
+  if (detail.isOpen) closeDetail();
+  else window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
 });
 
 function openItem(item: Item) {
+  if (!walk.includes(item)) wayfinder.close(); // Forward onto a thing that isn't among those found
   const i = walk.indexOf(item);
   detail.show(item, { index: i, total: walk.length });
   shelfEl.inert = true;
   creditEl.inert = true;
+  finderEl.inert = true;
   detail.focusStart();
   // Once this thing's own picture has had its turn, warm the ones on either side of it, unless
   // the visitor has asked to save data.
@@ -117,6 +159,7 @@ function applyRoute(animate: boolean) {
       detail.hide();
       shelfEl.inert = false;
       creditEl.inert = false;
+      finderEl.inert = false;
       openedFromShelf = false;
       // Back where you were: focus returns to the thing you had open (it must be un-inert first).
       link?.focus({ preventScroll: true });
@@ -201,7 +244,7 @@ function glide(
   let to: HTMLImageElement | null = null;
   let stand: HTMLElement | null = null;
   const t = doc.startViewTransition(async () => {
-    if (from) from.style.viewTransitionName = '';
+    if (from) unnameAt(from);
     // Only now, with the old frame captured as it was (a tapped thing half-lifted, say).
     html.classList.add('is-morphing');
     update();
@@ -214,7 +257,16 @@ function glide(
     // (usually at once: hovering or touching a thing started loading it). The page holds still
     // meanwhile, so the wait is short; past it, the shelf picture stands in for the big one.
     if (dir === 'close') to.loading = 'eager';
-    if (!(await decoded(to, 150)) && dir === 'open') stand = standIn(to, shelfImg);
+    if (!(await decoded(to, 150)) && dir === 'open') {
+      stand = standIn(to, shelfImg);
+      // A lamp's shade is cut from the stand-in too, so it flies lit; the big picture recuts it.
+      const lit = stand && shadeOver(to);
+      if (lit && !lit.classList.contains('is-lit') && shelfImg.currentSrc) {
+        cutShade(lit, shelfImg.currentSrc);
+        // Unless the big one never comes (a missing file): no picture there, so no light either.
+        to.addEventListener('error', () => lit.classList.remove('is-lit'), { once: true });
+      }
+    }
   });
   t.ready.catch(() => {}); // skipped by the next one: nothing to do
   const done = t.finished.then(() => {}, () => {});
@@ -229,8 +281,9 @@ function glide(
     // them now would take the name off the picture the next one is about to fly.
     if (flight?.run === run) flight = null;
     if (run !== transitions) return;
-    if (to) to.style.viewTransitionName = '';
+    if (to) unnameAt(to);
     if (stand) stand.style.viewTransitionName = '';
+    land();
     html.classList.remove(...MOTION_CLASSES);
   });
 }
@@ -246,13 +299,36 @@ function hurry() {
 }
 
 const NAME = 'thing-hero';
-/** Whatever carries the glide's name right now (the picture, or the stand-in drawn for it). */
+/** A lamp's lit shade, which flies over its picture under a name of its own (style.css). */
+const SHADE = 'thing-shade';
+/**
+ * Whatever carries the glide's name right now (the picture, or the stand-in drawn for it), and the
+ * lit shade over it when it's a lamp, so the lamp stays on in the air.
+ */
 function name(node: HTMLElement) {
   node.style.viewTransitionName = NAME;
+  const shade = shadeOver(node);
+  if (shade) shade.style.viewTransitionName = SHADE;
+  node.closest('.thing-stage, .stage')?.classList.add('is-flying');
+}
+/** Takes the names off a picture and its shade (the frame they were wanted in is captured). */
+function unnameAt(node: HTMLElement) {
+  node.style.viewTransitionName = '';
+  const shade = shadeOver(node);
+  if (shade) shade.style.viewTransitionName = '';
+}
+/** The lit shade over a lamp's picture (light.ts), if it has one. */
+function shadeOver(node: HTMLElement): HTMLElement | null {
+  return node.closest('.thing-stage, .stage')?.querySelector<HTMLElement>('.thing-shade, .stage-shade') ?? null;
+}
+/** Landed: up close, a lamp's shade fades its light in again when it's lit (style.css, .is-flying). */
+function land() {
+  document.querySelectorAll('.is-flying').forEach((n) => n.classList.remove('is-flying'));
 }
 function unname() {
-  document.querySelectorAll<HTMLElement>('.thing-pic img, .stage-pic img, .stage-pic .stand-in').forEach((n) => {
-    if (n.style.viewTransitionName === NAME) n.style.viewTransitionName = '';
+  land();
+  document.querySelectorAll<HTMLElement>('.thing-pic img, .stage-pic img, .stage-pic .stand-in, .thing-shade, .stage-shade').forEach((n) => {
+    if (n.style.viewTransitionName === NAME || n.style.viewTransitionName === SHADE) n.style.viewTransitionName = '';
   });
 }
 
@@ -312,21 +388,33 @@ function crossfade(update: () => void) {
 function show(next: Item[]) {
   items = next;
   slugs = slugsFor(items);
-  walk = shelfOrder(items);
   // Things you can hold; the apps have their own count on the Software case.
   const things = items.filter((it) => !isSoftware(it)).length;
   countEl.textContent = things ? String(things) : '';
-  shelf.set(items, slugs, { eager: !detail.isOpen && !currentKey() });
+  stock({ eager: !detail.isOpen && !currentKey() });
   const id = detail.openId;
   if (id) {
     const item = items.find((it) => it.id === id);
+    if (item && !walk.includes(item)) wayfinder.close();
     if (item) detail.refresh(item, { index: walk.indexOf(item), total: walk.length });
     else closeDetail();
   }
 }
 
+/** Puts things on the shelf: all of them, or the ones that were typed for. */
+function stock(opts: { eager?: boolean; slide?: boolean } = {}) {
+  const found = findThings(items, query);
+  walk = shelfOrder(found);
+  shelf.set(found, slugs, opts);
+}
+
 show(items);
 applyRoute(false);
+
+// Once the page has moved off its top, the case labels stay with it, in the shade at the window's edge.
+new IntersectionObserver(([mark]) => document.documentElement.classList.toggle('is-scrolled', !mark.isIntersecting)).observe(
+  document.getElementById('mark') as HTMLElement,
+);
 
 // ---------- dev: paste or drop a product URL to add it ----------
 

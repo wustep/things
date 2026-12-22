@@ -511,9 +511,8 @@ html.is-detail .cabinet {
 .stage-shade.is-lit {
   opacity: 0.85;
 }
-/* Only the picture itself flies, so a lamp is off in the air and comes on as it lands. */
-.is-flying :is(.stage-shade, .thing-shade).is-lit {
-  opacity: 0;
+/* A lamp flies lit (main.ts, name()): up close its shade comes on at once, not faded in mid-air. */
+.is-flying .stage-shade {
   transition: none;
 }
 .thing-link:is(:hover, :focus-visible) :is(.thing-glow, .thing-shade.is-lit) {
@@ -1217,11 +1216,13 @@ html.is-detail .credit {
  * The picture travels on a critically damped spring (no overshoot): it leaves at once and settles
  * gently. Closing is a little quicker than opening, the way putting something back is.
  */
-::view-transition-group(thing-hero) {
+::view-transition-group(thing-hero),
+::view-transition-group(thing-shade) {
   animation-duration: 0.56s;
   animation-timing-function: var(--spring);
 }
-html.is-closing::view-transition-group(thing-hero) {
+html.is-closing::view-transition-group(thing-hero),
+html.is-closing::view-transition-group(thing-shade) {
   animation-duration: 0.46s;
 }
 /*
@@ -1244,6 +1245,17 @@ html.is-closing::view-transition-old(thing-hero) {
   animation: none;
   opacity: 1;
   mix-blend-mode: normal;
+}
+/*
+ * A lamp's lit shade flies over its picture in a group of its own: the same box at both ends, on
+ * the same spring, so the lamp stays on all the way. Its two ends cross-fade on that spring, so the
+ * light eases from how it left (brighter on a thing hovered or focused on the shelf) to how it
+ * lands, and the shelf's small copy is only seen near its own size.
+ */
+::view-transition-old(thing-shade),
+::view-transition-new(thing-shade) {
+  height: 100%;
+  animation-timing-function: var(--spring);
 }
 /* The room behind it fades over the first half of the picture's flight. */
 ::view-transition-old(root),

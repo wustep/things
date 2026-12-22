@@ -82,14 +82,21 @@ export function shade(lights: Light[], subject: Subject, img: HTMLImageElement, 
     })
     .join(', ');
   const cut = () => {
-    if (!img.currentSrc) return;
-    const url = `url("${img.currentSrc}")`;
-    layer.style.maskImage = url;
-    layer.style.setProperty('-webkit-mask-image', url);
-    layer.classList.add('is-lit');
+    if (img.currentSrc) cutShade(layer, img.currentSrc);
   };
   if (img.complete && img.naturalWidth) cut();
   // Not once: the picture may move on to a sharper file later.
   img.addEventListener('load', cut);
   return layer;
+}
+
+/**
+ * Cuts a shade to the silhouette in a picture file and lights it: the picture's own, or the
+ * shelf's copy while that stands in for a big one still on its way (main.ts, glide()).
+ */
+export function cutShade(layer: HTMLElement, src: string) {
+  const url = `url("${src}")`;
+  layer.style.maskImage = url;
+  layer.style.setProperty('-webkit-mask-image', url);
+  layer.classList.add('is-lit');
 }

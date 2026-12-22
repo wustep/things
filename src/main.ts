@@ -9,6 +9,7 @@ import { groupItems, isSoftware } from './sections.ts';
 import { currentKey, homePath, itemPath, resolveKey, slugsFor } from './route.ts';
 import { Shelf } from './shelf.ts';
 import { decoded, standIn } from './glide.ts';
+import { cutShade } from './light.ts';
 import { findThings } from './find.ts';
 import { Wayfinder } from './wayfinder.ts';
 
@@ -243,7 +244,7 @@ function glide(
   let to: HTMLImageElement | null = null;
   let stand: HTMLElement | null = null;
   const t = doc.startViewTransition(async () => {
-    if (from) from.style.viewTransitionName = '';
+    if (from) unnameAt(from);
     // Only now, with the old frame captured as it was (a tapped thing half-lifted, say).
     html.classList.add('is-morphing');
     update();
@@ -256,7 +257,16 @@ function glide(
     // (usually at once: hovering or touching a thing started loading it). The page holds still
     // meanwhile, so the wait is short; past it, the shelf picture stands in for the big one.
     if (dir === 'close') to.loading = 'eager';
-    if (!(await decoded(to, 150)) && dir === 'open') stand = standIn(to, shelfImg);
+    if (!(await decoded(to, 150)) && dir === 'open') {
+      stand = standIn(to, shelfImg);
+      // A lamp's shade is cut from the stand-in too, so it flies lit; the big picture recuts it.
+      const lit = stand && shadeOver(to);
+      if (lit && !lit.classList.contains('is-lit') && shelfImg.currentSrc) {
+        cutShade(lit, shelfImg.currentSrc);
+        // Unless the big one never comes (a missing file): no picture there, so no light either.
+        to.addEventListener('error', () => lit.classList.remove('is-lit'), { once: true });
+      }
+    }
   });
   t.ready.catch(() => {}); // skipped by the next one: nothing to do
   const done = t.finished.then(() => {}, () => {});
@@ -271,7 +281,7 @@ function glide(
     // them now would take the name off the picture the next one is about to fly.
     if (flight?.run === run) flight = null;
     if (run !== transitions) return;
-    if (to) to.style.viewTransitionName = '';
+    if (to) unnameAt(to);
     if (stand) stand.style.viewTransitionName = '';
     land();
     html.classList.remove(...MOTION_CLASSES);
@@ -289,19 +299,36 @@ function hurry() {
 }
 
 const NAME = 'thing-hero';
-/** Whatever carries the glide's name right now (the picture, or the stand-in drawn for it). */
+/** A lamp's lit shade, which flies over its picture under a name of its own (style.css). */
+const SHADE = 'thing-shade';
+/**
+ * Whatever carries the glide's name right now (the picture, or the stand-in drawn for it), and the
+ * lit shade over it when it's a lamp, so the lamp stays on in the air.
+ */
 function name(node: HTMLElement) {
   node.style.viewTransitionName = NAME;
+  const shade = shadeOver(node);
+  if (shade) shade.style.viewTransitionName = SHADE;
   node.closest('.thing-stage, .stage')?.classList.add('is-flying');
 }
-/** Landed: a lamp comes back on (only its picture flies, so it's off in the air; style.css, .is-flying). */
+/** Takes the names off a picture and its shade (the frame they were wanted in is captured). */
+function unnameAt(node: HTMLElement) {
+  node.style.viewTransitionName = '';
+  const shade = shadeOver(node);
+  if (shade) shade.style.viewTransitionName = '';
+}
+/** The lit shade over a lamp's picture (light.ts), if it has one. */
+function shadeOver(node: HTMLElement): HTMLElement | null {
+  return node.closest('.thing-stage, .stage')?.querySelector<HTMLElement>('.thing-shade, .stage-shade') ?? null;
+}
+/** Landed: up close, a lamp's shade fades its light in again when it's lit (style.css, .is-flying). */
 function land() {
   document.querySelectorAll('.is-flying').forEach((n) => n.classList.remove('is-flying'));
 }
 function unname() {
   land();
-  document.querySelectorAll<HTMLElement>('.thing-pic img, .stage-pic img, .stage-pic .stand-in').forEach((n) => {
-    if (n.style.viewTransitionName === NAME) n.style.viewTransitionName = '';
+  document.querySelectorAll<HTMLElement>('.thing-pic img, .stage-pic img, .stage-pic .stand-in, .thing-shade, .stage-shade').forEach((n) => {
+    if (n.style.viewTransitionName === NAME || n.style.viewTransitionName === SHADE) n.style.viewTransitionName = '';
   });
 }
 
